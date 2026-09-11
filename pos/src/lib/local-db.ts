@@ -144,25 +144,43 @@ const dbReady: Promise<IDBDatabase> = new Promise((resolve, reject) => {
 
 async function addProduct(product: Product): Promise<void> {
     const db = await dbReady
+
     return new Promise((resolve, reject) => {
+
         const transaction = db.transaction(["products"], "readwrite")
         const objectStore = transaction.objectStore("products")
         const request = objectStore.add(product)
         request.onsuccess = () => resolve()
         request.onerror = () => reject(new Error("Error adding product"))
+
     })
 }
 
-async function getProductById(id: string): Promise<Product | undefined> {}
+async function getProductById(id: string): Promise<Product | undefined> {
+    const db = await dbReady
+
+    return new Promise((resolve, reject) => {
+
+        const transaction = db.transaction(["products"], "readonly")
+        const objectStore = transaction.objectStore("products")
+        const request = objectStore.get(id)
+        request.onsuccess = () => resolve(request.result as Product | undefined)
+        request.onerror = () => reject(new Error("Error fetching product by ID"))
+
+    })
+}
 
 async function getAllProducts(): Promise<Product[]> {
     const db = await dbReady
+
     return new Promise((resolve, reject) => {
+
         const transaction = db.transaction(["products"], "readonly")
         const objectStore = transaction.objectStore("products")
         const request = objectStore.getAll()
         request.onsuccess = () => resolve(request.result as Product[])
         request.onerror = () => reject(new Error("Error fetching products"))
+        
     })
 }
 async function updateProduct(product: Product): Promise<void> {}
