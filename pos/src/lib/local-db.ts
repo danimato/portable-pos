@@ -46,7 +46,7 @@ interface LineItem {
 interface Transaction {
   id: string
   timestamp: string
-  status: "completed" | "voided" | "refunded" | "pending"
+  status: "pending" | "completed" | "voided" | "refunded"
   cartDiscountsApplied: {
     discountId: string
     amountOff: number
@@ -55,7 +55,7 @@ interface Transaction {
   discountTotal: number
   tax: number
   total: number
-  employeeId?: string
+  employeeId?: string | null
 }
 
 interface Settings {
@@ -180,18 +180,48 @@ async function getAllProducts(): Promise<Product[]> {
         const request = objectStore.getAll()
         request.onsuccess = () => resolve(request.result as Product[])
         request.onerror = () => reject(new Error("Error fetching products"))
-        
+
     })
 }
+
 async function updateProduct(product: Product): Promise<void> {}
 
 async function deleteProduct(id: string): Promise<void> {}
 
 // line-item operations
 
-async function addLineItem(lineItem: LineItem): Promise<void> {}
+async function addLineItems(lineItems: LineItem[]): Promise<void> {
+    const db = await dbReady
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(["lineItems"], "readwrite")
+        const objectStore = transaction.objectStore("lineItems")
 
-async function getLineItemsByTransactionId(transactionId: string): Promise<LineItem[]> {}
+        let completed = 0
+        lineItems.forEach(lineItem => {
+            const request = objectStore.add(lineItem)
+            request.onsuccess = () => {
+                completed++
+                if (completed === lineItems.length) {
+                    resolve()
+                }
+            }
+            request.onerror = () => reject(new Error("Error adding line item"))
+        })
+    })
+
+}
+
+async function getLineItemsByTransactionId(transactionId: string): Promise<LineItem[]> {
+    const db = await dbReady
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(["lineItems"], "readonly")
+        const objectStore = transaction.objectStore("lineItems")
+        const index = objectStore.index("transactionId")
+        const request = index.getAll(transactionId)
+        request.onsuccess = () => resolve(request.result as LineItem[])
+        request.onerror = () => reject(new Error("Error fetching line items by transaction ID"))
+    })
+}
 
 async function updateLineItem(lineItem: LineItem): Promise<void> {}
 
@@ -199,11 +229,40 @@ async function deleteLineItem(id: string): Promise<void> {}
 
 // transaction operations
 
-async function addTransaction(transaction: Transaction): Promise<void> {}
+async function addTransaction(transaction: Transaction): Promise<void> {
+    const db = await dbReady
+    return new Promise((resolve, reject) => {
+        const transactionWithDB = db.transaction(["transactions"], "readwrite") // i went crazy for a straight 40 minutes over this!!
+        const objectStore = transactionWithDB.objectStore("transactions")
+        const request = objectStore.add(transaction)
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(new Error("Error adding transaction"))
+    })
+}
 
-async function getTransactionById(id: string): Promise<Transaction | undefined> {}
+async function getTransactionById(id: string): Promise<Transaction | undefined> {
+    const db = await dbReady
+    
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(["transactions"], "readonly")
+        const objectStore = transaction.objectStore("transactions")
+        const request = objectStore.get(id)
+        request.onsuccess = () => resolve(request.result as Transaction | undefined)
+        request.onerror = () => reject(new Error("Error fetching transaction by ID"))
+    })
+}
 
-async function getAllTransactions(): Promise<Transaction[]> {}
+async function getAllTransactions(): Promise<Transaction[]> {
+    const db = await dbReady
+
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(["transactions"], "readonly")
+        const objectStore = transaction.objectStore("transactions")
+        const request = objectStore.getAll()
+        request.onsuccess = () => resolve(request.result as Transaction[])
+        request.onerror = () => reject(new Error("Error fetching transactions"))
+    })
+}
 
 async function updateTransaction(transaction: Transaction): Promise<void> {}
 
@@ -237,7 +296,7 @@ export {
   getAllProducts,
   updateProduct,
   deleteProduct,
-  addLineItem,
+  addLineItems,
   getLineItemsByTransactionId,
   updateLineItem,
   deleteLineItem,
